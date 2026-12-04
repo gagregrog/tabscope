@@ -21,6 +21,7 @@ const $statusEnd = document.getElementById("statusEnd");
 const $keys = document.getElementById("keys");
 const $promptLegend = document.getElementById("promptLegend");
 const $resultsLegend = document.getElementById("resultsLegend");
+const $dupeSlot = document.getElementById("dupeSlot");
 
 let mode = "tabs"; // "tabs" | "domains" (see domains.js)
 let entries = []; // { tab, title, url, rank } for every open tab, by rank
@@ -28,7 +29,12 @@ let entries = []; // { tab, title, url, rank } for every open tab, by rank
 // domains: { domain, score, positions }.
 let items = [];
 let selected = 0;
+let selectedTabId; // the selected tab's id; kept across reloads
 let currentTabId = null;
+let dupesOf = new Map(); // tabId → the tabs it duplicates, itself included
+let dupeCount = 0; // tabs that ^⇧x would close
+let dupePages = 0; // pages those tabs duplicate
+let dupeNote = ""; // what the latest duplicates close left open
 let settings = DEFAULT_SETTINGS;
 const windowNumbers = new Map();
 
@@ -94,9 +100,41 @@ async function load(keep = false) {
         isCurrent(a) - isCurrent(b) || mruPos(a) - mruPos(b) || (b.lastAccessed ?? 0) - (a.lastAccessed ?? 0),
     );
   entries.forEach((e, i) => (e.rank = i));
+  buildDupes();
   if (mode === "domains") await groupsLoaded;
   buildDomains();
   update(keep);
+}
+
+function buildDupes() {
+  const rankOf = new Map(entries.map((e) => [e.tab.id, e.rank]));
+  const sets = duplicateSets(
+    entries.map((e) => e.tab),
+    settings,
+  );
+  dupesOf = new Map(sets.flatMap((set) => set.map((tab) => [tab.id, set])));
+  const closable = sets.map((set) => {
+    const keeper = pickKeeper(set, currentTabId, (tab) => rankOf.get(tab.id));
+    return dupesToClose(set, keeper, settings.closePinnedDupes).length;
+  });
+  dupeCount = closable.reduce((a, b) => a + b, 0);
+  dupePages = closable.filter(Boolean).length;
+}
+
+// The line under the results: the undo of the latest duplicates close
+// while it runs, else the count of duplicates in all tabs.
+function renderDupeSlot() {
+  const undo = mode === "tabs" ? latestUndo() : null;
+  $dupeSlot.hidden = mode !== "tabs" || (!undo && !dupeCount);
+  $dupeSlot.classList.toggle("undo", Boolean(undo));
+  if (undo) {
+    const text = [describeUndo(undo), dupeNote, `^z undo (${secondsLeft(undo)}s)`];
+    $dupeSlot.textContent = text.filter(Boolean).join(" · ");
+    $dupeSlot.title = "Reopen the tabs (^z)";
+  } else {
+    $dupeSlot.textContent = `${plural(dupeCount, "duplicate")} of ${plural(dupePages, "page")} · ^⇧x close all`;
+    $dupeSlot.title = "Close every duplicate tab (^⇧x)";
+  }
 }
 
 function update(keep = false) {
@@ -111,6 +149,7 @@ function update(keep = false) {
     items = entries.map((e) => scoreEntry(e, terms, settings)).filter(Boolean);
     if (settings.sortBy === "score") items.sort((a, b) => b.score - a.score || a.entry.rank - b.entry.rank);
   }
+  if (keep && mode === "tabs") selected = Math.max(0, items.findIndex((item) => item.entry.tab.id === selectedTabId));
   render();
 }
 
@@ -158,6 +197,7 @@ function render() {
     $count.textContent = `${items.length} / ${entries.length}`;
   }
   renderHint();
+  renderDupeSlot();
   renderSelection();
 }
 
@@ -180,6 +220,8 @@ function tabRow(item) {
   url.append(highlighted(item.entry.url, item.urlPos));
 
   li.append(caret, icon, title, url);
+  const dupes = dupesOf.get(item.entry.tab.id);
+  if (dupes) li.append(span("tag dupe", `×${dupes.length}`));
   return li;
 }
 
@@ -194,6 +236,7 @@ function renderSelection() {
     selectedHost = items[selected]?.domain.host;
     renderDomainPreview(items[selected]);
   } else {
+    selectedTabId = items[selected]?.entry.tab.id;
     renderPreview(items[selected]);
   }
 }
@@ -256,7 +299,29 @@ function renderPreview(item) {
     dl.append(dt, dd);
   }
 
-  $preview.replaceChildren(head, fullUrl, dl);
+  $preview.replaceChildren(head, fullUrl, dl, ...dupeList(tab));
+}
+
+// The selected tab's duplicates, marked with what ^x does to each.
+function dupeList(tab) {
+  const others = dupesOf.get(tab.id)?.filter((t) => t.id !== tab.id);
+  if (!others) return [];
+  const closing = new Set(dupesToClose(others, tab, settings.closePinnedDupes).map((t) => t.id));
+  const staying = others.length - closing.size;
+  const label = document.createElement("div");
+  label.className = "window";
+  label.textContent = `${plural(others.length, "duplicate")} · ^x closes ${closing.size}${staying ? `, ${staying} pinned ${staying === 1 ? "stays" : "stay"}` : ""}`;
+  const rows = others.map((t) => {
+    const group = groupTitles.get(t.groupId);
+    const where = [`window ${windowNumbers.get(t.windowId)}`, group !== undefined && `group "${group || "untitled"}"`];
+    return { ...t, title: `${shortUrl(tabUrl(t))} · ${where.filter(Boolean).join(", ")}` };
+  });
+  return [label, tabList(rows, (t) => (closing.has(t.id) ? "✕" : t.pinned ? "pin" : ""))];
+}
+
+// The URL without its scheme, so tabs of one page differ at a glance.
+function shortUrl(url) {
+  return url.replace(/^https?:\/\//, "");
 }
 
 function move(delta) {
@@ -293,9 +358,30 @@ async function closeSelectedTab() {
   const { id } = item.entry.tab;
   if (!(await send({ type: "close-tab", tabId: id }))) return;
   entries = entries.filter((e) => e.tab.id !== id);
+  buildDupes();
   items.splice(selected, 1);
   selected = Math.max(0, Math.min(selected, items.length - 1));
   render();
+}
+
+// Closes the duplicates of the selected tab, or with `all`, of every tab.
+async function closeDupes(all) {
+  const item = items[selected];
+  if (!all && !item) return;
+  if (!all && !dupesOf.has(item.entry.tab.id)) return say("This tab has no duplicates.");
+  message = "";
+  try {
+    const { closed, pinnedKept } = await send({ type: "close-dupes", keepTabId: all ? undefined : item.entry.tab.id });
+    dupeNote = closed && pinnedKept ? `left ${pinnedKept} pinned` : "";
+    if (!closed) {
+      message = pinnedKept
+        ? `Left ${plural(pinnedKept, "pinned duplicate")}. Settings can let ^x close them.`
+        : "No duplicates to close.";
+    }
+  } catch (err) {
+    say(err.message);
+  }
+  await load(true);
 }
 
 document.addEventListener("keydown", (e) => {
@@ -314,6 +400,8 @@ document.addEventListener("keydown", (e) => {
   } else if (ctrl && e.key === "g") toggleMode();
   else if (mode === "domains" && ctrl && e.key === "a") toggleAutoGroup();
   else if (mode === "domains" && ctrl && e.key === "z") undoLast();
+  else if (mode === "tabs" && ctrl && (e.key === "x" || e.key === "X")) closeDupes(e.shiftKey);
+  else if (mode === "tabs" && ctrl && e.key === "z") undoLatest();
   else if (ctrl && e.key === "u") {
     $query.value = "";
     update();
@@ -342,6 +430,12 @@ $results.addEventListener("click", (e) => {
 document.getElementById("backdrop").addEventListener("mousedown", closePalette);
 document.getElementById("settings").addEventListener("click", () => extensionAlive() && openSettings());
 $mode.addEventListener("click", () => extensionAlive() && toggleMode());
+$dupeSlot.addEventListener("click", () => {
+  if (!extensionAlive()) return;
+  const undo = latestUndo();
+  if (undo) undoEntry(undo);
+  else closeDupes(true);
+});
 $undoButton.addEventListener("click", () => {
   const latest = extensionAlive() && latestPending();
   if (latest) undoEntry(latest);

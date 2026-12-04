@@ -310,3 +310,28 @@ body.domains #mode {
   color: var(--dim);
   font-size: 11px;
 }
+#results .tag.dupe {
+  width: auto;
+  margin-left: 4px;
+}
+.dupe-slot {
+  flex: none;
+  margin-top: 4px;
+  padding: 4px 0 0;
+  border: 0;
+  border-top: 1px dashed var(--border);
+  background: none;
+  color: var(--accent);
+  font: inherit;
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+.dupe-slot.undo {
+  color: var(--match);
+}
+.dupe-slot:hover {
+  text-decoration: underline;
+}

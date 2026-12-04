@@ -99,6 +99,7 @@ h2 {
 
 select,
 input[type="text"],
+textarea,
 button {
   box-sizing: border-box;
   padding: 6px 10px;
@@ -108,7 +109,8 @@ button {
   color: var(--fg);
   font: inherit;
 }
-input[type="text"] {
+input[type="text"],
+textarea {
   width: 100%;
   font-family: ui-monospace, "SF Mono", Menlo, monospace;
 }

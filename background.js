@@ -437,6 +437,7 @@ chrome.runtime.onInstalled.addListener(() => reconcile());
 // picker closes. Each entry has { id, kind, host, expires }, and also:
 // - "close": tabs: [{ url, title, index, windowId, pinned, group }], where
 //   group is the tab's place or null.
+// - "dupes": tabs, as for "close"; no host.
 // - "group", "ungroup": places, of the tabs that moved.
 // - "auto": on, the new state; places, of the tabs that moved.
 const serialUndo = makeQueue();
@@ -539,15 +540,18 @@ async function setGrouping(grouping, host) {
 }
 
 async function closeDomain(host) {
-  const tabs = domainTabs(await chrome.tabs.query({}), host).sort(
-    (a, b) => a.windowId - b.windowId || a.index - b.index,
-  );
+  const tabs = domainTabs(await chrome.tabs.query({}), host);
   if (!tabs.length) throw new Error("No tabs to close.");
+  return closeTabs(tabs, { kind: "close", host });
+}
+
+// Closes the tabs and saves them, with `fields`, as an undo entry.
+async function closeTabs(tabs, fields) {
+  tabs = [...tabs].sort((a, b) => a.windowId - b.windowId || a.index - b.index);
   const places = (await canGroup()) ? await placesOf(tabs).catch(() => []) : [];
   const groupOf = new Map(places.filter((p) => p.groupId !== NO_GROUP).map((p) => [p.tabId, p]));
   const entry = await pushUndo({
-    kind: "close",
-    host,
+    ...fields,
     tabs: tabs.map(({ id, url, title, index, windowId, pinned }) => ({
       url,
       title,
@@ -559,6 +563,30 @@ async function closeDomain(host) {
   });
   await chrome.tabs.remove(tabs.map((t) => t.id));
   return entry;
+}
+
+// Closes the duplicates of the tab `keepTabId`, or, without it, of every
+// tab. Pinned duplicates stay unless the closePinnedDupes setting is on.
+// Returns how many tabs closed and how many pinned duplicates stayed.
+async function closeDuplicates(keepTabId) {
+  const [settings, { tabs, activeId, mru }] = await Promise.all([loadSettings(), listTabs()]);
+  const sets = duplicateSets(
+    tabs.filter((t) => !(t.url || "").startsWith(SELF_PREFIX)),
+    settings,
+  );
+  const rank = new Map(mru.map((id, i) => [id, i]));
+  const rankOf = (tab) => rank.get(tab.id) ?? rank.size;
+  let plans; // [set, keeper]
+  if (keepTabId === undefined) {
+    plans = sets.map((set) => [set, pickKeeper(set, activeId, rankOf)]);
+  } else {
+    const set = sets.find((s) => s.some((t) => t.id === keepTabId));
+    plans = set ? [[set, set.find((t) => t.id === keepTabId)]] : [];
+  }
+  const close = plans.flatMap(([set, keeper]) => dupesToClose(set, keeper, settings.closePinnedDupes));
+  const pinnedKept = plans.reduce((n, [set]) => n + set.length - 1, 0) - close.length;
+  if (close.length) await closeTabs(close, { kind: "dupes" });
+  return { closed: close.length, pinnedKept };
 }
 
 // Reopens the tabs in their windows, in index order, so each lands at its
@@ -587,7 +615,7 @@ async function reopen(entry) {
 async function undo(id) {
   const entry = await takeUndo(id);
   const result = { kind: entry.kind, host: entry.host, on: entry.on };
-  if (entry.kind === "close") return { ...result, ...(await reopen(entry)) };
+  if (entry.tabs) return { ...result, ...(await reopen(entry)) };
   await serialGroups(async () => {
     if (entry.kind === "auto") {
       await saveGrouping(withAutoGroup(await loadGrouping(), entry.host, !entry.on));
@@ -630,6 +658,7 @@ const handlers = {
   "grouping-state": () => groupingState(),
   "toggle-group": (msg) => toggleDomainGroup(msg.host),
   "close-domain": (msg) => closeDomain(msg.host),
+  "close-dupes": (msg) => closeDuplicates(msg.keepTabId),
   undo: (msg) => undo(msg.id),
   "set-grouping": (msg) => setGrouping(msg.grouping, msg.host),
 };

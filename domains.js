@@ -26,7 +26,10 @@ async function refreshGroupState() {
   if (!entries.length) return;
   buildDomains();
   if (mode === "domains") update(true);
-  else renderSelection();
+  else {
+    renderSelection();
+    renderDupeSlot();
+  }
 }
 
 // Closed domains stay listed while their undo runs, at the size they had.
@@ -217,8 +220,21 @@ function latestPending() {
   return groupState.pending.at(-1) ?? null;
 }
 
+// The undo that ^z offers: in the finder, only a duplicates close.
+function latestUndo() {
+  if (mode === "domains") return latestPending();
+  return groupState.pending.filter((e) => e.kind === "dupes").at(-1) ?? null;
+}
+
+function undoLatest() {
+  const entry = latestUndo();
+  if (!entry) return say("Nothing to undo.");
+  return undoEntry(entry);
+}
+
 function describeUndo(entry) {
   if (entry.kind === "close") return `Closed ${plural(entry.tabs.length, "tab")} from ${entry.host ?? SYSTEM_LABEL}`;
+  if (entry.kind === "dupes") return `Closed ${plural(entry.tabs.length, "duplicate tab")}`;
   if (entry.kind === "group") return `Grouped ${entry.host}`;
   if (entry.kind === "ungroup") return `Ungrouped ${entry.host}`;
   return entry.on ? `Auto grouping ${entry.host}` : `Stopped auto grouping ${entry.host}`;
@@ -233,7 +249,9 @@ function renderHint() {
   $undoButton.textContent = latest ? `^z undo (${secondsLeft(latest)}s)` : "";
   $statusEnd.textContent = latest ? " · " : "";
   let keys;
-  if (mode === "tabs") keys = "⏎ open · ^n/^p move · ^d close tab · ^u clear · ^g domains · ^, settings · esc quit";
+  if (mode === "tabs") {
+    keys = "⏎ open · ^n/^p move · ^d close tab · ^x close dupes · ^u clear · ^g domains · ^, settings · esc quit";
+  }
   else if (groupState.canGroup) keys = "⏎ group/ungroup · ^a auto group · ^d close all · ^z undo · ^g tabs · esc quit";
   else keys = "^d close all · ^z undo · ^g tabs · esc quit";
   // Each key and its label stay on one line; the hint wraps between them.
@@ -255,9 +273,10 @@ function startTicker() {
       buildDomains();
       if (!live.length) clearInterval(undoTicker);
       if (mode === "domains") update(true);
+      else renderDupeSlot();
       return;
     }
-    if (mode !== "domains") return;
+    if (mode !== "domains") return renderDupeSlot();
     for (const tag of $results.querySelectorAll("[data-undo]")) {
       const entry = live.find((e) => e.id === tag.dataset.undo);
       if (entry) tag.textContent = undoTagText(entry);

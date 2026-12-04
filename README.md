@@ -1,6 +1,6 @@
 # Tabscope
 
-Fuzzy-find your open tabs by title or URL, in a telescope.nvim-style picker. Also lets you jump back to your previous tab, walk back and forward through recently used tabs, and group or close tabs by domain. Works in Brave, Chrome and other Chromium browsers, and in Firefox 140+.
+Fuzzy-find your open tabs by title or URL, in a telescope.nvim-style picker. Also lets you jump back to your previous tab, walk back and forward through recently used tabs, close duplicate tabs, and group or close tabs by domain. Works in Brave, Chrome and other Chromium browsers, and in Firefox 140+.
 
 ![The Tabscope finder: a search box with the query "tele", a list of matching tabs with the matched letters highlighted, and a preview of the selected tab](docs/finder.png)
 
@@ -46,12 +46,30 @@ The swap works like vim's alternate file (`Ctrl-^`), and the walk like its jumpl
 | `PgDn` / `PgUp` | move by 10 |
 | `⏎` / click | switch to the tab (and focus its window) |
 | `^d` / `⌥d` | close the selected tab |
+| `^x` | close the selected tab's duplicates (see [Duplicates](#duplicates)) |
+| `^⇧x` | close every duplicate tab |
+| `^z` | undo the latest duplicates close |
 | `^u` | clear the query |
 | `^g` | switch to the Domains panel |
 | `^,` | open settings |
 | `esc` / `^c` / hotkey again | quit |
 
 With an empty query, tabs are listed most recently used first and the current tab goes last, so the hotkey followed by `⏎` takes you back to your previous tab.
+
+## Duplicates
+
+Tabs of the same page are duplicates. A tab with duplicates gets a `×3` tag in the finder, and its preview lists the others with their windows and groups. A line at the bottom of the results counts the duplicates in all tabs. Click it to close them all.
+
+- `^x` keeps the selected tab and closes its duplicates. Select the tab you want to keep first.
+- `^⇧x` clears every set of duplicates. Each set keeps the tab you are on, else a pinned tab, else the most recently used tab.
+- `^z` reopens the closed tabs in their old places and groups, for 10 seconds. Until then, the line at the bottom of the results offers the undo.
+
+Pinned tabs never close as duplicates, unless you turn on **Close pinned duplicates** in the settings.
+
+**Same page.** Settings decide when two URLs are the same page:
+
+- **Same-page patterns.** A URL that matches a pattern is the same page as every URL that matches the same part. The rest of the URL is ignored. `*` matches one path segment or one part of the hostname. The defaults, `github.com/*/*/pull/*` and `github.com/*/*/issues/*`, make a pull request's conversation, files, commits and comment links one page. Add your own, such as `*.atlassian.net/browse/*`.
+- **Other URLs** match exactly, up to the `#fragment` (the default), or up to the `?query`. Tracking parameters such as `utm_source` and `fbclid` never count, and the order of query parameters does not count. A fragment that holds a `/`, such as `#/settings`, is a page of a web app, so it always counts.
 
 ## Domains panel
 
@@ -108,6 +126,7 @@ Click the gear in the finder's search box, press `^,`, or right-click the toolba
 - **Match URLs**: search URLs as well as titles.
 - **Order while searching**: best match, or most recently used.
 - **Auto group every domain**, and the lists of auto grouped and never auto grouped domains. See [Auto grouping](#auto-grouping).
+- **Duplicates**: same-page patterns, how other URLs match, and whether pinned duplicates close. See [Duplicates](#duplicates).
 
 The settings page has a live preview against your open tabs, showing each match's quality and crossing out the ones your strictness drops.
 
@@ -121,7 +140,7 @@ The settings page has a live preview against your open tabs, showing each match'
 
 ## Tests
 
-`node --test` runs the tests in `tests/`. They load `settings.js` and `background.js` against a fake browser API and cover grouping, auto grouping, close and undo.
+`node --test` runs the tests in `tests/`. They load `settings.js` and `background.js` against a fake browser API and cover grouping, auto grouping, duplicate matching, close and undo.
 
 ## Releasing
 

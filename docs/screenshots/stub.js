@@ -37,6 +37,7 @@
     tab(10, "https://developer.chrome.com/docs/extensions/reference/api/tabGroups", "chrome.tabGroups | API | Chrome for Developers", 2, 1),
     tab(11, "https://en.wikipedia.org/wiki/Approximate_string_matching", "Approximate string matching - Wikipedia", 2, 2),
     tab(12, "chrome://newtab/", "New Tab", 2, 3),
+    tab(13, "https://github.com/nvim-telescope/telescope.nvim#readme", "nvim-telescope/telescope.nvim: Find, Filter, Preview, Pick. All lua, all the time.", 2, 4),
   ];
   const groups = [
     { id: 101, title: "github.com", windowId: 1 },
@@ -44,7 +45,7 @@
     { id: 201, title: "en.wikipedia.org", windowId: 1 },
   ];
   const replies = {
-    "list-tabs": { tabs, activeId: 7, mru: [2, 4, 6, 9, 3, 5, 10, 11, 8, 1, 12, 7] },
+    "list-tabs": { tabs, activeId: 7, mru: [2, 4, 6, 9, 3, 5, 10, 13, 11, 8, 1, 12, 7] },
     "grouping-state": {
       canGroup: true,
       reason: null,

@@ -75,6 +75,37 @@
       </section>
 
       <section>
+        <h2>Duplicates</h2>
+        <div class="field">
+          <label for="dupePatterns">Same-page patterns</label>
+          <textarea id="dupePatterns" rows="4" spellcheck="false"></textarea>
+          <p class="help">
+            One per line. Tabs whose URLs match a pattern are the same page when the part the pattern covers is the
+            same. The rest of the URL is ignored. <code>*</code> matches one path segment or one part of the hostname.
+            With <code>github.com/*/*/pull/*</code>, a pull request's conversation, files and comment links are one
+            page.
+          </p>
+        </div>
+        <div class="field">
+          <label for="dupeMode">Other URLs are the same page when they match</label>
+          <select id="dupeMode">
+            <option value="exact">Exactly</option>
+            <option value="fragment">Up to the #fragment</option>
+            <option value="query">Up to the ?query</option>
+          </select>
+          <p class="help">
+            Tracking parameters such as <code>utm_source</code> never count. A #fragment with a <code>/</code> in it,
+            such as <code>#/settings</code>, is a page of a web app, so it always counts.
+          </p>
+        </div>
+        <div class="field">
+          <label class="check"><input type="checkbox" id="closePinnedDupes" /> Close pinned duplicates</label>
+          <p class="help">Off: pinned tabs never close as duplicates.</p>
+        </div>
+        <p class="help" id="dupeCount"></p>
+      </section>
+
+      <section>
         <h2>Try it on your open tabs</h2>
         <input id="tryQuery" type="text" placeholder="Type a search…" autocomplete="off" spellcheck="false" />
         <p class="help" id="tryCount"></p>

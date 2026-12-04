@@ -61,8 +61,11 @@ function browser({ groups: withGroups = true, hang = false, vivaldi = false } = 
       onCreated: event(),
       onUpdated: event(),
       onAttached: event(),
-      async query({ windowId } = {}) {
-        return [...tabs.values()].filter((t) => windowId === undefined || t.windowId === windowId).map((t) => ({ ...t }));
+      async query({ windowId, active } = {}) {
+        return [...tabs.values()]
+          .filter((t) => windowId === undefined || t.windowId === windowId)
+          .filter((t) => active === undefined || Boolean(t.active) === active)
+          .map((t) => ({ ...t }));
       },
       async get(id) {
         if (!tabs.has(id)) throw new Error("No tab");
@@ -135,8 +138,8 @@ function browser({ groups: withGroups = true, hang = false, vivaldi = false } = 
   vm.runInContext(source("settings.js"), context);
   vm.runInContext(source("background.js"), context);
 
-  function addTab(url, { windowId = 1, pinned = false, groupId = -1, notify = false } = {}) {
-    const tab = { id: nextTab++, url, title: `Title of ${url}`, windowId, index: inWindow(windowId).length, pinned, groupId };
+  function addTab(url, { windowId = 1, pinned = false, groupId = -1, notify = false, active = false } = {}) {
+    const tab = { id: nextTab++, url, title: `Title of ${url}`, windowId, index: inWindow(windowId).length, pinned, groupId, active };
     tabs.set(tab.id, tab);
     if (notify) chrome.tabs.onCreated.emit({ ...tab });
     return tab;
@@ -486,4 +489,107 @@ test("withAutoGroup edits the list of the active mode", () => {
   assert.equal(run(`autoGroups(${JSON.stringify(all)}, "x.com")`), false);
   assert.equal(run(`hostOf("about:blank")`), null);
   assert.equal(run(`hostOf("https://www.example.com/x")`), "www.example.com");
+});
+
+function settingsSandbox() {
+  const sandbox = vm.createContext({ chrome: browser().chrome, URL });
+  vm.runInContext(source("settings.js"), sandbox);
+  return sandbox;
+}
+
+test("dupeKeyer treats a pull request's pages and comment links as one page", () => {
+  const sandbox = settingsSandbox();
+  const keyOf = vm.runInContext("dupeKeyer(DEFAULT_SETTINGS)", sandbox);
+  const pr = "github.com/acme/api/pull/412";
+  for (const url of [
+    "https://github.com/acme/api/pull/412",
+    "https://github.com/acme/api/pull/412/files?w=1",
+    "https://github.com/acme/api/pull/412/commits/abc123",
+    "https://github.com/acme/api/pull/412#issuecomment-9981",
+    "http://github.com/acme/api/pull/412/files#diff-1",
+  ]) {
+    assert.equal(keyOf(url), pr, url);
+  }
+  assert.notEqual(keyOf("https://github.com/acme/api/pull/413"), pr);
+  assert.notEqual(keyOf("https://github.com/acme/api/pulls"), keyOf("https://github.com/acme/api/pulls?q=x"));
+  assert.equal(keyOf("https://github.com/acme/api/issues/7#issuecomment-1"), "github.com/acme/api/issues/7");
+  assert.equal(keyOf("chrome://settings/"), null);
+});
+
+test("dupeKeyer modes decide what tells other URLs apart", () => {
+  const sandbox = settingsSandbox();
+  const keyer = (mode, patterns = []) =>
+    vm.runInContext(`dupeKeyer(${JSON.stringify({ dupeMode: mode, dupePatterns: patterns })})`, sandbox);
+  const same = (keyOf, a, b) => keyOf(a) === keyOf(b);
+
+  const exact = keyer("exact");
+  assert.ok(same(exact, "https://a.com/x?utm_source=t&b=2&a=1", "https://a.com/x/?a=1&b=2"));
+  assert.ok(!same(exact, "https://a.com/x#one", "https://a.com/x#two"));
+
+  const fragment = keyer("fragment");
+  assert.ok(same(fragment, "https://a.com/x#one", "https://a.com/x#two"));
+  assert.ok(!same(fragment, "https://a.com/#/settings", "https://a.com/#/home"));
+  assert.ok(!same(fragment, "https://a.com/x?id=1", "https://a.com/x?id=2"));
+
+  const query = keyer("query");
+  assert.ok(same(query, "https://a.com/x?id=1", "https://a.com/x?id=2#top"));
+  assert.ok(!same(query, "https://a.com/x", "https://a.com/y"));
+
+  const wild = keyer("exact", ["https://*.atlassian.net/browse/*/"]);
+  assert.ok(same(wild, "https://acme.atlassian.net/browse/OPS-1?focused=2", "https://acme.atlassian.net/browse/OPS-1"));
+  assert.ok(!same(wild, "https://acme.atlassian.net/browse/OPS-1", "https://acme.atlassian.net/browse/OPS-2"));
+  assert.ok(!same(wild, "https://x.acme.atlassian.net/browse/A?q=1", "https://x.acme.atlassian.net/browse/A"));
+});
+
+test("close-dupes keeps the chosen tab and undo reopens the others", async () => {
+  const b = browser();
+  const conversation = b.addTab("https://github.com/acme/api/pull/412");
+  const other = b.addTab("https://github.com/acme/api/pull/413");
+  const files = b.addTab("https://github.com/acme/api/pull/412/files");
+  const comment = b.addTab("https://github.com/acme/api/pull/412#issuecomment-1", { windowId: 2 });
+
+  const result = await b.send({ type: "close-dupes", keepTabId: files.id });
+  assert.deepEqual({ ...result }, { closed: 2, pinnedKept: 0 });
+  assert.deepEqual([...b.tabs.keys()].sort(), [other.id, files.id].sort());
+
+  const entry = await b.latestUndo();
+  assert.equal(entry.kind, "dupes");
+  const undone = await b.send({ type: "undo", id: entry.id });
+  assert.equal(undone.restored, 2);
+  const urls = [...b.tabs.values()].map((t) => t.url).sort();
+  assert.deepEqual(urls, [conversation.url, comment.url, other.url, files.url].sort());
+});
+
+test("close-dupes never closes a pinned tab unless the setting allows it", async () => {
+  const b = browser();
+  const pinned = b.addTab("https://example.com/a", { pinned: true });
+  const keep = b.addTab("https://example.com/a#x");
+  const extra = b.addTab("https://example.com/a#y");
+
+  const result = await b.send({ type: "close-dupes", keepTabId: keep.id });
+  assert.deepEqual({ ...result }, { closed: 1, pinnedKept: 1 });
+  assert.ok(b.tabs.has(pinned.id));
+  assert.ok(!b.tabs.has(extra.id));
+
+  await b.chrome.storage.sync.set({ closePinnedDupes: true });
+  await b.send({ type: "close-dupes", keepTabId: keep.id });
+  assert.deepEqual([...b.tabs.keys()], [keep.id]);
+});
+
+test("close-dupes without a tab keeps the current tab, then a pinned one, then the most recent", async () => {
+  const b = browser();
+  const old = b.addTab("https://a.com/");
+  const recent = b.addTab("https://a.com/#2");
+  const current = b.addTab("https://b.com/", { active: true });
+  b.addTab("https://b.com/?utm_source=x");
+  b.addTab("https://c.com/");
+  const pinned = b.addTab("https://c.com/", { pinned: true });
+  b.chrome.tabs.onActivated.emit({ tabId: old.id });
+  b.chrome.tabs.onActivated.emit({ tabId: recent.id });
+  b.chrome.tabs.onActivated.emit({ tabId: current.id });
+  await b.settle();
+
+  const result = await b.send({ type: "close-dupes" });
+  assert.deepEqual({ ...result }, { closed: 3, pinnedKept: 0 });
+  assert.deepEqual([...b.tabs.keys()].sort((x, y) => x - y), [recent.id, current.id, pinned.id]);
 });

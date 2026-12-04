@@ -185,6 +185,22 @@ async function renderShortcuts() {
   }
 }
 
+function renderDupes() {
+  $("dupePatterns").value = settings.dupePatterns.join("\n");
+  $("dupeMode").value = settings.dupeMode;
+  $("closePinnedDupes").checked = settings.closePinnedDupes;
+  const sets = duplicateSets(entries.map((e) => e.tab), settings);
+  const extra = sets.reduce((n, set) => n + set.length - 1, 0);
+  $("dupeCount").textContent = extra
+    ? `Your open tabs have ${extra} duplicate${extra === 1 ? "" : "s"} of ${sets.length} page${sets.length === 1 ? "" : "s"}.`
+    : "Your open tabs have no duplicates.";
+}
+
+async function saveDupes(patch) {
+  await save(patch);
+  renderDupes();
+}
+
 async function init() {
   settings = await loadSettings();
   $strictness.value = String(settings.strictness);
@@ -196,6 +212,7 @@ async function init() {
   const self = chrome.runtime.getURL("");
   entries = (await chrome.tabs.query({})).filter((t) => !(t.url || "").startsWith(self)).map(tabEntry);
   renderTry();
+  renderDupes();
   renderShortcuts();
   initGrouping();
 }
@@ -212,6 +229,11 @@ document.querySelectorAll('input[name="sortBy"]').forEach((radio) =>
   radio.addEventListener("change", (e) => save({ sortBy: e.target.value })),
 );
 $tryQuery.addEventListener("input", renderTry);
+$("dupePatterns").addEventListener("change", (e) =>
+  saveDupes({ dupePatterns: e.target.value.split("\n").map((p) => p.trim()).filter(Boolean) }),
+);
+$("dupeMode").addEventListener("change", (e) => saveDupes({ dupeMode: e.target.value }));
+$("closePinnedDupes").addEventListener("change", (e) => saveDupes({ closePinnedDupes: e.target.checked }));
 $("groupAll").addEventListener("change", (e) => updateGrouping({ ...grouping, all: e.target.checked }));
 // The finder's Domains panel can change the lists while this page is open.
 chrome.storage.onChanged.addListener((changes, area) => {
