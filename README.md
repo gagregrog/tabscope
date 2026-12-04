@@ -48,6 +48,7 @@ The swap works like vim's alternate file (`Ctrl-^`), and the walk like its jumpl
 | `^d` / `⌥d` | close the selected tab |
 | `^x` | close the selected tab's duplicates (see [Duplicates](#duplicates)) |
 | `^⇧x` | close every duplicate tab |
+| `^e` | show or hide the list of all duplicates |
 | `^z` | undo the latest duplicates close |
 | `^u` | clear the query |
 | `^g` | switch to the Domains panel |
@@ -58,7 +59,7 @@ With an empty query, tabs are listed most recently used first and the current ta
 
 ## Duplicates
 
-Tabs of the same page are duplicates. A tab with duplicates gets a `×3` tag in the finder, and its preview lists the others with their windows and groups. A line at the bottom of the results counts the duplicates in all tabs. Click it to close them all.
+Tabs of the same page are duplicates. A tab with duplicates gets a `×3` tag in the finder, and its preview lists the others with their windows and groups. A line at the bottom of the results counts the duplicates in all tabs. Click the count, or press `^e`, to list every set of duplicates there. The list marks the tab each set keeps and the tabs that close. Click a tab in the list to switch to it.
 
 - `^x` keeps the selected tab and closes its duplicates. Select the tab you want to keep first.
 - `^⇧x` clears every set of duplicates. Each set keeps the tab you are on, else a pinned tab, else the most recently used tab.

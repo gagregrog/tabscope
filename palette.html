@@ -33,7 +33,14 @@
         <fieldset class="panel results">
           <legend id="resultsLegend">Results</legend>
           <ul id="results"></ul>
-          <button id="dupeSlot" class="dupe-slot" type="button" hidden></button>
+          <div id="dupes" hidden>
+            <div class="head">
+              <button id="dupeToggle" type="button" title="Show all duplicates (^e)" aria-expanded="false"></button>
+              <span class="sep">·</span>
+              <button id="dupeAction" type="button"></button>
+            </div>
+            <ul id="dupeList" hidden></ul>
+          </div>
         </fieldset>
       </div>
       <fieldset class="panel preview">

@@ -314,24 +314,77 @@ body.domains #mode {
   width: auto;
   margin-left: 4px;
 }
-.dupe-slot {
+#dupes {
   flex: none;
   margin-top: 4px;
-  padding: 4px 0 0;
-  border: 0;
+  padding-top: 4px;
   border-top: 1px dashed var(--border);
+}
+#dupes .head {
+  display: flex;
+  gap: 1ch;
+  white-space: nowrap;
+}
+#dupes button {
+  padding: 0;
+  border: 0;
   background: none;
   color: var(--accent);
   font: inherit;
   text-align: left;
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
   cursor: pointer;
 }
-.dupe-slot.undo {
+#dupes button:hover {
+  text-decoration: underline;
+}
+#dupeToggle {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#dupes .sep {
+  color: var(--dim);
+}
+#dupeAction {
+  flex: none;
+}
+#dupes.undo button {
   color: var(--match);
 }
-.dupe-slot:hover {
-  text-decoration: underline;
+#dupeList {
+  max-height: 40vh;
+  margin: 4px 0 0;
+  padding: 0;
+  list-style: none;
+  overflow-y: auto;
+  scrollbar-color: var(--border) transparent;
+}
+#dupeList .page {
+  margin-top: 6px;
+  overflow: hidden;
+  color: var(--dim);
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+#dupeList .page:first-child {
+  margin-top: 0;
+}
+#dupeList .tab {
+  display: flex;
+  gap: 8px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+#dupeList .tab:hover {
+  background: var(--bg-sel);
+}
+#dupeList .marker {
+  flex: none;
+  width: 4ch;
+  color: var(--accent);
+}
+#dupeList .where {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }

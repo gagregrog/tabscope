@@ -21,7 +21,10 @@ const $statusEnd = document.getElementById("statusEnd");
 const $keys = document.getElementById("keys");
 const $promptLegend = document.getElementById("promptLegend");
 const $resultsLegend = document.getElementById("resultsLegend");
-const $dupeSlot = document.getElementById("dupeSlot");
+const $dupes = document.getElementById("dupes");
+const $dupeToggle = document.getElementById("dupeToggle");
+const $dupeAction = document.getElementById("dupeAction");
+const $dupeList = document.getElementById("dupeList");
 
 let mode = "tabs"; // "tabs" | "domains" (see domains.js)
 let entries = []; // { tab, title, url, rank } for every open tab, by rank
@@ -32,8 +35,10 @@ let selected = 0;
 let selectedTabId; // the selected tab's id; kept across reloads
 let currentTabId = null;
 let dupesOf = new Map(); // tabId → the tabs it duplicates, itself included
+let dupePlans = []; // { set, keeper, closing: Set of tabIds }, what ^⇧x does to each set
 let dupeCount = 0; // tabs that ^⇧x would close
 let dupePages = 0; // pages those tabs duplicate
+let dupesOpen = false; // whether the list of all duplicates shows
 let dupeNote = ""; // what the latest duplicates close left open
 let settings = DEFAULT_SETTINGS;
 const windowNumbers = new Map();
@@ -113,28 +118,73 @@ function buildDupes() {
     settings,
   );
   dupesOf = new Map(sets.flatMap((set) => set.map((tab) => [tab.id, set])));
-  const closable = sets.map((set) => {
+  dupePlans = sets.map((set) => {
     const keeper = pickKeeper(set, currentTabId, (tab) => rankOf.get(tab.id));
-    return dupesToClose(set, keeper, settings.closePinnedDupes).length;
+    const closing = dupesToClose(set, keeper, settings.closePinnedDupes);
+    return { set, keeper, closing: new Set(closing.map((t) => t.id)) };
   });
-  dupeCount = closable.reduce((a, b) => a + b, 0);
-  dupePages = closable.filter(Boolean).length;
+  dupeCount = dupePlans.reduce((n, plan) => n + plan.closing.size, 0);
+  dupePages = dupePlans.filter((plan) => plan.closing.size).length;
 }
 
 // The line under the results: the undo of the latest duplicates close
-// while it runs, else the count of duplicates in all tabs.
+// while it runs, else the count of duplicates in all tabs. Its toggle
+// shows the list of all duplicates.
 function renderDupeSlot() {
   const undo = mode === "tabs" ? latestUndo() : null;
-  $dupeSlot.hidden = mode !== "tabs" || (!undo && !dupeCount);
-  $dupeSlot.classList.toggle("undo", Boolean(undo));
+  $dupes.hidden = mode !== "tabs" || (!undo && !dupeCount);
+  $dupes.classList.toggle("undo", Boolean(undo));
+  const arrow = dupesOpen ? "▾" : "▸";
+  $dupeToggle.setAttribute("aria-expanded", String(dupesOpen));
   if (undo) {
-    const text = [describeUndo(undo), dupeNote, `^z undo (${secondsLeft(undo)}s)`];
-    $dupeSlot.textContent = text.filter(Boolean).join(" · ");
-    $dupeSlot.title = "Reopen the tabs (^z)";
+    $dupeToggle.textContent = `${arrow} ${[describeUndo(undo), dupeNote].filter(Boolean).join(" · ")}`;
+    $dupeAction.textContent = `^z undo (${secondsLeft(undo)}s)`;
+    $dupeAction.title = "Reopen the tabs (^z)";
   } else {
-    $dupeSlot.textContent = `${plural(dupeCount, "duplicate")} of ${plural(dupePages, "page")} · ^⇧x close all`;
-    $dupeSlot.title = "Close every duplicate tab (^⇧x)";
+    $dupeToggle.textContent = `${arrow} ${plural(dupeCount, "duplicate")} of ${plural(dupePages, "page")}`;
+    $dupeAction.textContent = "^⇧x close all";
+    $dupeAction.title = "Close every duplicate tab (^⇧x)";
   }
+}
+
+// Every set of duplicates, marked with what ^⇧x does to each tab. A click
+// on a tab switches to it.
+function renderDupeList() {
+  $dupeList.hidden = !dupesOpen;
+  if (!dupesOpen) return;
+  if (!dupePlans.length) {
+    const li = document.createElement("li");
+    li.className = "page";
+    li.textContent = "No duplicates left.";
+    $dupeList.replaceChildren(li);
+    return;
+  }
+  const marker = (plan, tab) => {
+    if (tab.id === plan.keeper.id) return "keep";
+    return plan.closing.has(tab.id) ? "✕" : "pin";
+  };
+  $dupeList.replaceChildren(
+    ...dupePlans.flatMap((plan) => {
+      const page = document.createElement("li");
+      page.className = "page";
+      page.textContent = plan.keeper.title || shortUrl(tabUrl(plan.keeper));
+      const tabs = plan.set.map((tab) => {
+        const li = document.createElement("li");
+        li.className = "tab";
+        li.dataset.tabId = String(tab.id);
+        const where = `${shortUrl(tabUrl(tab))} · window ${windowNumbers.get(tab.windowId)}`;
+        li.append(span("marker", marker(plan, tab)), span("where", where));
+        return li;
+      });
+      return [page, ...tabs];
+    }),
+  );
+}
+
+function toggleDupes() {
+  dupesOpen = !dupesOpen;
+  renderDupeSlot();
+  renderDupeList();
 }
 
 function update(keep = false) {
@@ -198,6 +248,7 @@ function render() {
   }
   renderHint();
   renderDupeSlot();
+  renderDupeList();
   renderSelection();
 }
 
@@ -402,6 +453,7 @@ document.addEventListener("keydown", (e) => {
   else if (mode === "domains" && ctrl && e.key === "z") undoLast();
   else if (mode === "tabs" && ctrl && (e.key === "x" || e.key === "X")) closeDupes(e.shiftKey);
   else if (mode === "tabs" && ctrl && e.key === "z") undoLatest();
+  else if (mode === "tabs" && ctrl && e.key === "e") toggleDupes();
   else if (ctrl && e.key === "u") {
     $query.value = "";
     update();
@@ -430,11 +482,20 @@ $results.addEventListener("click", (e) => {
 document.getElementById("backdrop").addEventListener("mousedown", closePalette);
 document.getElementById("settings").addEventListener("click", () => extensionAlive() && openSettings());
 $mode.addEventListener("click", () => extensionAlive() && toggleMode());
-$dupeSlot.addEventListener("click", () => {
+$dupeToggle.addEventListener("click", () => extensionAlive() && toggleDupes());
+$dupeAction.addEventListener("click", () => {
   if (!extensionAlive()) return;
   const undo = latestUndo();
   if (undo) undoEntry(undo);
   else closeDupes(true);
+});
+$dupeList.addEventListener("click", async (e) => {
+  const li = extensionAlive() && e.target.closest("[data-tab-id]");
+  if (!li) return;
+  const tab = entries.find((entry) => entry.tab.id === Number(li.dataset.tabId))?.tab;
+  if (!tab) return;
+  await send({ type: "activate", tabId: tab.id, windowId: tab.windowId }).catch(() => {});
+  closePalette();
 });
 $undoButton.addEventListener("click", () => {
   const latest = extensionAlive() && latestPending();
