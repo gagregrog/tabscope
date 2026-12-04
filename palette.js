@@ -274,7 +274,7 @@ function moveClamped(delta) {
 }
 
 async function activateSelected() {
-  if (mode === "domains") return groupSelectedDomain();
+  if (mode === "domains") return toggleSelectedGroup();
   const item = items[selected];
   if (!item) return;
   const { id, windowId } = item.entry.tab;

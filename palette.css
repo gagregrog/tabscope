@@ -300,6 +300,10 @@ body.domains #mode {
   padding: 8px 4px;
   color: var(--dim);
 }
+.hint .key,
+.undo-button {
+  white-space: nowrap;
+}
 .hint {
   padding-top: 6px;
   border-top: 1px dashed var(--border);

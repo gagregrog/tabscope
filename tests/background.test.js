@@ -163,16 +163,16 @@ function browser({ groups: withGroups = true, hang = false, vivaldi = false } = 
   return { chrome, tabs, groups, addTab, addGroup, send, settle, titleOf, latestUndo };
 }
 
-test("group-domain groups unpinned tabs into one group per window", async () => {
+test("toggle-group groups unpinned tabs into one group per window", async () => {
   const b = browser();
   const a = b.addTab("https://example.com/a");
   const pinned = b.addTab("https://example.com/p", { pinned: true });
   const other = b.addTab("https://other.org/");
   const w2 = b.addTab("https://example.com/b", { windowId: 2 });
 
-  const result = await b.send({ type: "group-domain", host: "example.com" });
+  const result = await b.send({ type: "toggle-group", host: "example.com" });
 
-  assert.deepEqual({ ...result }, { grouped: 2, pinned: 1, lone: 0, moved: 2 });
+  assert.deepEqual({ ...result }, { ungrouped: 0, grouped: 2, pinned: 1, lone: 0, moved: 2 });
   const g1 = b.groups.get(b.tabs.get(a.id).groupId);
   const g2 = b.groups.get(b.tabs.get(w2.id).groupId);
   assert.equal(g1.title, "example.com");
@@ -182,19 +182,52 @@ test("group-domain groups unpinned tabs into one group per window", async () => 
   assert.equal(b.tabs.get(other.id).groupId, -1);
 });
 
-test("group-domain reuses a group with the domain's title", async () => {
+test("toggle-group reuses a group with the domain's title", async () => {
   const b = browser();
   const existing = b.addGroup("example.com");
   const a = b.addTab("https://example.com/a");
-  await b.send({ type: "group-domain", host: "example.com" });
+  await b.send({ type: "toggle-group", host: "example.com" });
   assert.equal(b.tabs.get(a.id).groupId, existing.id);
   assert.equal(b.groups.size, 1);
 });
 
-test("group-domain refuses system pages", async () => {
+test("toggle-group ungroups a domain whose tabs are all grouped, and undo regroups them", async () => {
+  const b = browser();
+  const a = b.addTab("https://example.com/a");
+  const w2 = b.addTab("https://example.com/b", { windowId: 2 });
+  const pinned = b.addTab("https://example.com/p", { pinned: true });
+  await b.send({ type: "toggle-group", host: "example.com" });
+
+  const result = await b.send({ type: "toggle-group", host: "example.com" });
+  assert.equal(result.ungrouped, 2);
+  assert.equal(b.titleOf(a.id), null);
+  assert.equal(b.titleOf(w2.id), null);
+  assert.equal(b.titleOf(pinned.id), null);
+  assert.equal(b.groups.size, 0);
+
+  const entry = await b.latestUndo();
+  assert.equal(entry.kind, "ungroup");
+  await b.send({ type: "undo", id: entry.id });
+  assert.equal(b.titleOf(a.id), "example.com");
+  assert.equal(b.titleOf(w2.id), "example.com");
+});
+
+test("toggle-group groups the rest when only some tabs are grouped", async () => {
+  const b = browser();
+  const group = b.addGroup("example.com");
+  const a = b.addTab("https://example.com/a", { groupId: group.id });
+  const loose = b.addTab("https://example.com/b");
+  const result = await b.send({ type: "toggle-group", host: "example.com" });
+  assert.equal(result.ungrouped, 0);
+  assert.equal(result.moved, 1);
+  assert.equal(b.titleOf(a.id), "example.com");
+  assert.equal(b.titleOf(loose.id), "example.com");
+});
+
+test("toggle-group refuses system pages", async () => {
   const b = browser();
   b.addTab("about:blank");
-  await assert.rejects(b.send({ type: "group-domain", host: null }), /System pages/);
+  await assert.rejects(b.send({ type: "toggle-group", host: null }), /System pages/);
 });
 
 test("auto grouping groups new tabs of an included domain only", async () => {
@@ -307,21 +340,21 @@ test("grouping-state reports no grouping without the tab-group API", async () =>
   const b = browser({ groups: false });
   const state = await b.send({ type: "grouping-state" });
   assert.equal(state.canGroup, false);
-  await assert.rejects(b.send({ type: "group-domain", host: "example.com" }), /aren't supported/);
+  await assert.rejects(b.send({ type: "toggle-group", host: "example.com" }), /aren't supported/);
 });
 
 test("one slow tab-group call fails alone; three in a row turn grouping off", async () => {
   const b = browser({ hang: true });
   b.addTab("https://example.com/");
-  await assert.rejects(b.send({ type: "group-domain", host: "example.com" }), /in time/);
+  await assert.rejects(b.send({ type: "toggle-group", host: "example.com" }), /in time/);
   assert.equal(b.chrome.storage.session.data.groupingUnsupported, undefined);
   // The query in grouping-state times out too: the second timeout.
   assert.equal((await b.send({ type: "grouping-state" })).canGroup, false);
   assert.equal(b.chrome.storage.session.data.groupingUnsupported, undefined);
-  await assert.rejects(b.send({ type: "group-domain", host: "example.com" }), /in time/);
+  await assert.rejects(b.send({ type: "toggle-group", host: "example.com" }), /in time/);
   await b.settle();
   assert.match(b.chrome.storage.session.data.groupingUnsupported, /stopped answering/);
-  await assert.rejects(b.send({ type: "group-domain", host: "example.com" }), /stopped answering/);
+  await assert.rejects(b.send({ type: "toggle-group", host: "example.com" }), /stopped answering/);
 });
 
 test("in Vivaldi, auto grouping groups a domain's tabs together and leaves a lone tab", async () => {
@@ -343,22 +376,22 @@ test("in Vivaldi, auto grouping groups a domain's tabs together and leaves a lon
   assert.equal(b.titleOf(second.id), "other.org");
 });
 
-test("in Vivaldi, group-domain reports a lone tab it couldn't group", async () => {
+test("in Vivaldi, toggle-group reports a lone tab it couldn't group", async () => {
   const b = browser({ vivaldi: true });
   b.addTab("https://example.com/a");
-  const result = await b.send({ type: "group-domain", host: "example.com" });
+  const result = await b.send({ type: "toggle-group", host: "example.com" });
   assert.equal(result.grouped, 0);
   assert.equal(result.lone, 1);
   assert.equal(result.moved, 0);
   assert.equal((await b.send({ type: "grouping-state" })).canGroup, true);
 });
 
-test("undo after group-domain puts each tab back in its old group", async () => {
+test("undo after toggle-group puts each tab back in its old group", async () => {
   const b = browser();
   const research = b.addGroup("Research");
   const kept = b.addTab("https://example.com/r", { groupId: research.id });
   const loose = b.addTab("https://example.com/l");
-  await b.send({ type: "group-domain", host: "example.com" });
+  await b.send({ type: "toggle-group", host: "example.com" });
   assert.equal(b.titleOf(kept.id), "example.com");
   assert.equal(b.groups.has(research.id), false);
 

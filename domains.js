@@ -220,6 +220,7 @@ function latestPending() {
 function describeUndo(entry) {
   if (entry.kind === "close") return `Closed ${plural(entry.tabs.length, "tab")} from ${entry.host ?? SYSTEM_LABEL}`;
   if (entry.kind === "group") return `Grouped ${entry.host}`;
+  if (entry.kind === "ungroup") return `Ungrouped ${entry.host}`;
   return entry.on ? `Auto grouping ${entry.host}` : `Stopped auto grouping ${entry.host}`;
 }
 
@@ -231,9 +232,14 @@ function renderHint() {
   $undoButton.hidden = !latest;
   $undoButton.textContent = latest ? `^z undo (${secondsLeft(latest)}s)` : "";
   $statusEnd.textContent = latest ? " · " : "";
-  if (mode === "tabs") $keys.textContent = "⏎ open · ^n/^p move · ^d close tab · ^u clear · ^g domains · ^, settings · esc quit";
-  else if (groupState.canGroup) $keys.textContent = "⏎ group · ^a auto group · ^d close all · ^z undo · ^g tabs · esc quit";
-  else $keys.textContent = "^d close all · ^z undo · ^g tabs · esc quit";
+  let keys;
+  if (mode === "tabs") keys = "⏎ open · ^n/^p move · ^d close tab · ^u clear · ^g domains · ^, settings · esc quit";
+  else if (groupState.canGroup) keys = "⏎ group/ungroup · ^a auto group · ^d close all · ^z undo · ^g tabs · esc quit";
+  else keys = "^d close all · ^z undo · ^g tabs · esc quit";
+  // Each key and its label stay on one line; the hint wraps between them.
+  $keys.replaceChildren(
+    ...keys.split(" · ").flatMap((item, i) => [...(i ? [" · "] : []), span("key", item)]),
+  );
 }
 
 // Counts the undo windows down, and drops a closed domain when its undo
@@ -274,15 +280,18 @@ async function reload() {
   await load(true);
 }
 
-async function groupSelectedDomain() {
+async function toggleSelectedGroup() {
   const domain = selectedDomain();
   if (!domain || !domain.tabs.length) return;
   if (!groupState.canGroup) return say(groupState.reason ?? UNSUPPORTED_TEXT);
   if (domain.host === null) return say("System pages can't be grouped.");
   try {
-    const { pinned, moved, lone } = await send({ type: "group-domain", host: domain.host });
-    if (lone && !moved) message = "This browser can't make a group of one tab.";
-    else if (!moved) message = `${domain.host} is already grouped.`;
+    const { ungrouped, pinned, moved, lone } = await send({ type: "toggle-group", host: domain.host });
+    if (ungrouped && isAutoGrouped(domain)) {
+      message = `Auto group puts ${domain.host} tabs back as they load. ^a turns it off.`;
+    } else if (ungrouped) message = "";
+    else if (lone && !moved) message = "This browser can't make a group of one tab.";
+    else if (!moved) message = pinned ? `${domain.host} has only pinned tabs.` : "";
     else message = pinned ? `Left ${pinned} pinned.` : "";
   } catch (err) {
     say(err.message);
@@ -321,7 +330,7 @@ async function closeSelectedDomain() {
 }
 
 function undoneText({ kind, host, on, restored, total }) {
-  if (kind === "group") return `Put the tabs of ${host} back in their groups.`;
+  if (kind === "group" || kind === "ungroup") return `Put the tabs of ${host} back in their groups.`;
   if (kind === "auto") return `Auto group is ${on ? "off" : "on"} again for ${host}.`;
   return restored === total
     ? `Reopened ${plural(total, "tab")}.`

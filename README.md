@@ -58,13 +58,13 @@ Press `^g` in the finder, or click the button next to the gear, to list your ope
 | Key | Action |
 | --- | --- |
 | type | fuzzy filter the domains |
-| `⏎` / click | group the domain's tabs |
+| `⏎` / click | group the domain's tabs, or ungroup them when all are grouped |
 | `^a` | turn auto grouping on or off for the domain |
 | `^d` / `⌥d` | close all of the domain's tabs |
 | `^z` | undo the latest group, auto group or close (on a closed domain: reopen its tabs) |
 | `^g` | back to the finder |
 
-**Group** puts the domain's unpinned tabs in a native tab group titled with the hostname, one group per window. An existing group with that title is reused. Pinned tabs stay pinned. Subdomains are separate domains.
+**Group** puts the domain's unpinned tabs in a native tab group titled with the hostname, one group per window. An existing group with that title is reused. When all of the domain's unpinned tabs are in its groups already, it ungroups them instead. Pinned tabs stay pinned. Subdomains are separate domains.
 
 **Auto group** groups a domain's tabs as they open, navigate or move to another window. It also groups the tabs already open. An auto-grouped domain shows an `auto` tag. Auto grouping never takes a tab out of a group you made by hand; it only moves tabs between groups titled with a hostname. Turning auto group off for a domain ungroups its tabs from the group titled with its hostname. This also applies to changes on the settings page.
 

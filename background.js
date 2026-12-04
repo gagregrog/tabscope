@@ -437,7 +437,7 @@ chrome.runtime.onInstalled.addListener(() => reconcile());
 // picker closes. Each entry has { id, kind, host, expires }, and also:
 // - "close": tabs: [{ url, title, index, windowId, pinned, group }], where
 //   group is the tab's place or null.
-// - "group": places, of the tabs that moved.
+// - "group", "ungroup": places, of the tabs that moved.
 // - "auto": on, the new state; places, of the tabs that moved.
 const serialUndo = makeQueue();
 let undoCount = 0;
@@ -469,13 +469,19 @@ function domainTabs(tabs, host) {
   return tabs.filter((t) => !(t.url || "").startsWith(SELF_PREFIX) && tabHost(t) === host);
 }
 
-async function groupDomain(host) {
-  const { grouped, pinned, lone, places } = await serialGroups(async () => {
+// Groups the domain's unpinned tabs or, when all of them are in the
+// domain's groups already, ungroups them.
+async function toggleDomainGroup(host) {
+  const { ungrouped, grouped, pinned, lone, places } = await serialGroups(async () => {
     if (!host) throw new Error("System pages can't be grouped.");
     if (!(await canGroup())) throw new Error((await groupingOffReason()) ?? UNSUPPORTED);
     const tabs = domainTabs(await chrome.tabs.query({}), host);
     const unpinned = tabs.filter((t) => !t.pinned);
     const before = await placesOf(unpinned);
+    if (before.length && before.every((p) => p.title === host)) {
+      await withTimeout(chrome.tabs.ungroup(unpinned.map((t) => t.id)));
+      return { ungrouped: unpinned.length, grouped: 0, pinned: tabs.length - unpinned.length, lone: 0, places: before };
+    }
     const byWindow = new Map();
     for (const t of unpinned) byWindow.set(t.windowId, [...(byWindow.get(t.windowId) ?? []), t.id]);
     const dropped = new Set();
@@ -483,15 +489,20 @@ async function groupDomain(host) {
       if (!(await withTimeout(groupInto(host, windowId, tabIds)))) tabIds.forEach((id) => dropped.add(id));
     }
     return {
+      ungrouped: 0,
       grouped: unpinned.length - dropped.size,
       pinned: tabs.length - unpinned.length,
       lone: dropped.size,
       places: before.filter((p) => !dropped.has(p.tabId)),
     };
   });
+  if (ungrouped) {
+    await pushUndo({ kind: "ungroup", host, places });
+    return { ungrouped, grouped, pinned, lone, moved: 0 };
+  }
   const moved = places.filter((p) => p.title !== host);
   if (moved.length) await pushUndo({ kind: "group", host, places: moved });
-  return { grouped, pinned, lone, moved: moved.length };
+  return { ungrouped, grouped, pinned, lone, moved: moved.length };
 }
 
 // Saves the auto group choices, then groups the open tabs of domains turned
@@ -617,7 +628,7 @@ const handlers = {
   "close-tab": (msg) => closeTab(msg.tabId),
   "open-options": () => chrome.runtime.openOptionsPage(),
   "grouping-state": () => groupingState(),
-  "group-domain": (msg) => groupDomain(msg.host),
+  "toggle-group": (msg) => toggleDomainGroup(msg.host),
   "close-domain": (msg) => closeDomain(msg.host),
   undo: (msg) => undo(msg.id),
   "set-grouping": (msg) => setGrouping(msg.grouping, msg.host),
