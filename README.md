@@ -145,11 +145,23 @@ The settings page has a live preview against your open tabs, showing each match'
 
 ## Releasing
 
-`version` in `manifest.json` is the release version. Tags are `v` plus that version. Releases are cut from a clean `main` and need `gh` logged in. Run `prepare` and `publish` on the same machine: `publish` needs the local tag and the zip that `prepare` made.
+`version` in `manifest.json` is the release version. Tags are `v` plus that version. Releases are cut from a clean `main` and need `gh` logged in and Node (for `npx`). Run all three steps on the same machine: each step needs the tag and the files of the step before it.
 
 1. `./release.sh prepare` bumps the patch version (`prepare minor` or `prepare major` for the others), commits, tags it and builds `dist/tabscope-<version>.zip` and `dist/tabscope-<version>-unsigned.xpi`. Nothing is pushed.
-2. Upload the unsigned xpi to addons.mozilla.org and download the signed copy.
-3. `./release.sh publish <signed.xpi>` releases the version tagged at `HEAD`. It checks that the xpi is signed and has the right version, pushes `main` and the tag, and creates the GitHub release with the zip and the signed xpi.
+2. `./release.sh sign` sends the unsigned xpi to addons.mozilla.org on the unlisted channel with [web-ext](https://github.com/mozilla/web-ext). It waits for Mozilla to sign it, usually a few minutes, and saves `dist/tabscope-<version>.xpi`.
+3. `./release.sh publish` releases the version tagged at `HEAD`. It checks that the xpi is signed and has the right version, pushes `main` and the tag, and creates the GitHub release with the zip and the signed xpi. To publish an xpi you signed by hand, give its path: `./release.sh publish <signed.xpi>`.
+
+**AMO API key.** `sign` needs an API key from addons.mozilla.org: Developer Hub → Tools → Manage API Keys. Put the JWT issuer in `WEB_EXT_API_KEY` and the JWT secret in `WEB_EXT_API_SECRET`. Keep them out of the repo, for example in your keychain:
+
+```sh
+security add-generic-password -a "$USER" -s tabscope-amo-key -w '<JWT issuer>'
+security add-generic-password -a "$USER" -s tabscope-amo-secret -w '<JWT secret>'
+WEB_EXT_API_KEY="$(security find-generic-password -s tabscope-amo-key -w)" \
+WEB_EXT_API_SECRET="$(security find-generic-password -s tabscope-amo-secret -w)" \
+./release.sh sign
+```
+
+Mozilla accepts each version once. If `sign` fails after the upload, for example on a timeout, download the signed xpi from the Developer Hub and pass its path to `publish`. If Mozilla rejects the xpi, discard the release (`prepare` prints how) and prepare the next version.
 
 When the finder's look changes, run `docs/screenshots/render.sh` before `prepare` and commit the new images. It renders the real `palette.html` in headless Chrome against the made-up tabs in `docs/screenshots/stub.js`, so the images hold no browser data, and writes `docs/finder.png` and `docs/domains.png`. Set `CHROME` to a Chrome or Chromium binary if the script finds none.
 
