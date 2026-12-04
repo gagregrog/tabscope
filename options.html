@@ -47,6 +47,33 @@
         </div>
       </section>
 
+      <section id="grouping">
+        <h2>Grouping</h2>
+        <p class="help" id="groupingUnsupported" hidden>
+          Tab groups aren't supported in this browser. Grouping needs Chrome, Brave or another Chromium browser,
+          or Firefox 142+.
+        </p>
+        <div class="field">
+          <label class="check"><input type="checkbox" id="groupAll" /> Auto group every domain</label>
+          <p class="help">
+            Puts each domain's tabs in a tab group named after the domain, in each window. Pinned tabs and system
+            pages stay out. Turn it off to auto group only the domains in the first list. A domain that stops being auto
+            grouped leaves its group.
+          </p>
+          <p class="help" id="groupingResult" aria-live="polite"></p>
+        </div>
+        <div class="field" id="includeField">
+          <span class="label">Auto grouped domains</span>
+          <p class="help" id="includeHelp"></p>
+          <ul class="hosts" id="include"></ul>
+        </div>
+        <div class="field" id="excludeField">
+          <span class="label">Never auto group</span>
+          <p class="help" id="excludeHelp"></p>
+          <ul class="hosts" id="exclude"></ul>
+        </div>
+      </section>
+
       <section>
         <h2>Try it on your open tabs</h2>
         <input id="tryQuery" type="text" placeholder="Type a search…" autocomplete="off" spellcheck="false" />

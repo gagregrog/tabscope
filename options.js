@@ -8,6 +8,7 @@ const $strictness = $("strictness");
 const $tryQuery = $("tryQuery");
 
 let settings = DEFAULT_SETTINGS;
+let grouping = DEFAULT_GROUPING;
 let entries = [];
 let savedTimer = 0;
 
@@ -19,13 +20,113 @@ function strictnessHelp(value) {
   return "Exact: your letters must appear together, starting at a word.";
 }
 
-async function save(patch) {
-  Object.assign(settings, patch);
-  await chrome.storage.sync.set(patch);
+function showSaved() {
   $("saved").textContent = "Saved";
   clearTimeout(savedTimer);
   savedTimer = setTimeout(() => ($("saved").textContent = ""), 1200);
+}
+
+async function save(patch) {
+  Object.assign(settings, patch);
+  await chrome.storage.sync.set(patch);
+  showSaved();
   renderTry();
+}
+
+const tabs = (n) => `${n} tab${n === 1 ? "" : "s"}`;
+
+// What a grouping change did to the open tabs, and whether there is a problem.
+function groupingResult(reply) {
+  if (!reply?.ok) return [`Not saved: ${reply?.error ?? "the background script did not answer."}`, true];
+  const { canGroup, reason, grouped, ungrouped, kept, lone, failed, error } = reply.result;
+  if (!canGroup) {
+    showUnsupported(reason);
+    return [`Saved, but no tabs moved. ${reason}`, true];
+  }
+  const parts = [
+    grouped && `Grouped ${tabs(grouped)}.`,
+    ungrouped && `Ungrouped ${tabs(ungrouped)}.`,
+    kept && `Left ${tabs(kept)} in groups you named.`,
+    lone && `Left ${tabs(lone)} ungrouped: this browser can't make a group of one tab.`,
+  ];
+  const text = parts.filter(Boolean).join(" ") || "No tabs needed to move.";
+  if (failed) return [`${text} Couldn't group ${tabs(failed)}: ${error}`, true];
+  return [text, false];
+}
+
+// The background script saves the choices and groups tabs to match.
+async function updateGrouping(next) {
+  grouping = next;
+  renderGrouping();
+  const $result = $("groupingResult");
+  $result.textContent = "Grouping tabs…";
+  $result.classList.remove("problem");
+  const reply = await chrome.runtime.sendMessage({ type: "set-grouping", grouping }).catch((err) => ({
+    ok: false,
+    error: err.message,
+  }));
+  const [text, problem] = groupingResult(reply);
+  $result.textContent = text;
+  $result.classList.toggle("problem", problem);
+  if (reply?.ok) showSaved();
+}
+
+function renderHosts(key) {
+  const list = $(key);
+  const hosts = grouping[key];
+  if (!hosts.length) {
+    const li = document.createElement("li");
+    li.className = "help";
+    li.textContent = "None";
+    list.replaceChildren(li);
+    return;
+  }
+  list.replaceChildren(
+    ...hosts.map((host) => {
+      const li = document.createElement("li");
+      const name = document.createElement("span");
+      name.className = "host";
+      name.textContent = host;
+      const remove = document.createElement("button");
+      remove.type = "button";
+      remove.textContent = "Remove";
+      remove.setAttribute("aria-label", `Remove ${host}`);
+      remove.addEventListener("click", () =>
+        updateGrouping({ ...grouping, [key]: grouping[key].filter((h) => h !== host) }),
+      );
+      li.append(name, remove);
+      return li;
+    }),
+  );
+}
+
+function renderGrouping() {
+  $("groupAll").checked = grouping.all;
+  $("includeField").classList.toggle("inactive", grouping.all);
+  $("excludeField").classList.toggle("inactive", !grouping.all);
+  $("includeHelp").textContent = grouping.all
+    ? 'Not used while "Auto group every domain" is on.'
+    : "Add a domain with ^a in the finder's Domains panel (^g).";
+  $("excludeHelp").textContent = grouping.all
+    ? "Exclude a domain with ^a in the finder's Domains panel (^g)."
+    : 'Used only while "Auto group every domain" is on.';
+  renderHosts("include");
+  renderHosts("exclude");
+}
+
+async function initGrouping() {
+  grouping = await loadGrouping();
+  renderGrouping();
+  const reply = await chrome.runtime.sendMessage({ type: "grouping-state" });
+  if (reply?.ok && !reply.result.canGroup) showUnsupported(reply.result.reason);
+  else if (!reply?.ok) showUnsupported(null);
+}
+
+// Hides the grouping fields and says why grouping is off.
+function showUnsupported(reason) {
+  $("grouping").classList.add("unsupported");
+  $("groupingUnsupported").hidden = false;
+  if (reason) $("groupingUnsupported").textContent = reason;
 }
 
 function renderStrictness() {
@@ -96,6 +197,7 @@ async function init() {
   entries = (await chrome.tabs.query({})).filter((t) => !(t.url || "").startsWith(self)).map(tabEntry);
   renderTry();
   renderShortcuts();
+  initGrouping();
 }
 
 $strictness.addEventListener("input", () => {
@@ -110,6 +212,14 @@ document.querySelectorAll('input[name="sortBy"]').forEach((radio) =>
   radio.addEventListener("change", (e) => save({ sortBy: e.target.value })),
 );
 $tryQuery.addEventListener("input", renderTry);
+$("groupAll").addEventListener("change", (e) => updateGrouping({ ...grouping, all: e.target.checked }));
+// The finder's Domains panel can change the lists while this page is open.
+chrome.storage.onChanged.addListener((changes, area) => {
+  if (area === "local" && changes.grouping) {
+    grouping = { ...DEFAULT_GROUPING, ...changes.grouping.newValue };
+    renderGrouping();
+  }
+});
 $("editShortcuts").addEventListener("click", () => {
   // Firefox only opens its shortcut page through this API.
   if (chrome.commands.openShortcutSettings) chrome.commands.openShortcutSettings();

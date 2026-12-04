@@ -1,6 +1,6 @@
 # Tabscope
 
-Fuzzy-find your open tabs by title or URL, in a telescope.nvim-style picker. Also lets you jump back to your previous tab and walk back and forward through recently used tabs. Works in Brave, Chrome and other Chromium browsers, and in Firefox 140+.
+Fuzzy-find your open tabs by title or URL, in a telescope.nvim-style picker. Also lets you jump back to your previous tab, walk back and forward through recently used tabs, and group or close tabs by domain. Works in Brave, Chrome and other Chromium browsers, and in Firefox 140+.
 
 ![The Tabscope finder: a search box with the query "tele", a list of matching tabs with the matched letters highlighted, and a preview of the selected tab](docs/finder.png)
 
@@ -45,10 +45,34 @@ The swap works like vim's alternate file (`Ctrl-^`), and the walk like its jumpl
 | `⏎` / click | switch to the tab (and focus its window) |
 | `^d` / `⌥d` | close the selected tab |
 | `^u` | clear the query |
+| `^g` | switch to the Domains panel |
 | `^,` | open settings |
 | `esc` / `^c` / hotkey again | quit |
 
 With an empty query, tabs are listed most recently used first and the current tab goes last, so the hotkey followed by `⏎` takes you back to your previous tab.
+
+## Domains panel
+
+Press `^g` in the finder, or click the button next to the gear, to list your open tabs by hostname. Domains are sorted by tab count. System pages (`chrome://`, `about:` and others) share one row.
+
+| Key | Action |
+| --- | --- |
+| type | fuzzy filter the domains |
+| `⏎` / click | group the domain's tabs |
+| `^a` | turn auto grouping on or off for the domain |
+| `^d` / `⌥d` | close all of the domain's tabs |
+| `^z` | undo the latest group, auto group or close (on a closed domain: reopen its tabs) |
+| `^g` | back to the finder |
+
+**Group** puts the domain's unpinned tabs in a native tab group titled with the hostname, one group per window. An existing group with that title is reused. Pinned tabs stay pinned. Subdomains are separate domains.
+
+**Auto group** groups a domain's tabs as they open, navigate or move to another window. It also groups the tabs already open. An auto-grouped domain shows an `auto` tag. Auto grouping never takes a tab out of a group you made by hand; it only moves tabs between groups titled with a hostname. Turning auto group off for a domain ungroups its tabs from the group titled with its hostname. This also applies to changes on the settings page.
+
+**Close all** closes the domain's tabs in every window.
+
+**Undo**: for 10 seconds after each action, `^z` reverses it. A click on the orange `undo` tag of a closed domain, or on `^z undo` in the status line, does the same. After a group or an auto group change, each tab goes back to the group it was in, and the auto group setting goes back too. After a close, the tabs reopen at their old positions and in their old groups. The background script keeps the undo, so it still works after the picker closes. Some system pages can't be reopened by an extension. Changes on the settings page have no undo.
+
+Grouping needs native tab groups: Chrome, Brave and other Chromium browsers, or Firefox 142+. In other browsers the panel offers only close and undo. Vivaldi keeps no group of a single tab, so there a domain with one tab in a window stays ungrouped until a second tab of that domain opens. A tab group call that takes more than 5 seconds fails, and the panel shows the error. Arc exposes the tab-group API but never answers it; after three timeouts in a row, grouping stays off until the browser restarts.
 
 ## Settings
 
@@ -59,6 +83,8 @@ Click the gear in the finder's search box, press `^,`, or right-click the toolba
 - **Match URLs**: search URLs as well as titles.
 - **Order while searching**: best match, or most recently used.
 
+- **Auto group every domain**: auto group all domains except the ones you exclude. Turned off, only the domains you choose are auto grouped. The settings page lists both sets, and you can remove domains there. After each change it reports how many tabs it grouped and ungrouped, and why tabs did not move. Each mode keeps its own list. The lists are stored locally, not synced.
+
 The settings page has a live preview against your open tabs, showing each match's quality and crossing out the ones your strictness drops.
 
 ## How it works
@@ -66,7 +92,12 @@ The settings page has a live preview against your open tabs, showing each match'
 - The finder hotkey injects `overlay.js` into the current page. It adds a full-screen iframe of `palette.html`, so page CSS and scripts can't interfere with the picker.
 - On pages that extensions can't script (`brave://`, the new tab page, the Web Store, PDFs), the picker opens as the toolbar popup instead.
 - `background.js` keeps the most-recently-used tab list across all windows. It drives the finder's ordering, the swap and the walk.
+- `background.js` also groups and closes tabs for the Domains panel (`domains.js`), and runs auto grouping.
 - `fuzzy.js` is an fzf-style scorer. It gives bonuses for matches at word boundaries, at camelCase humps and in consecutive runs, and penalties for gaps.
+
+## Tests
+
+`node --test` runs the tests in `tests/`. They load `settings.js` and `background.js` against a fake browser API and cover grouping, auto grouping, close and undo.
 
 ## Releasing
 
@@ -78,7 +109,7 @@ The settings page has a live preview against your open tabs, showing each match'
 
 ## Credits
 
-Inspired by [telescope.nvim](https://github.com/nvim-telescope/telescope.nvim) for the picker and [fzf](https://github.com/junegunn/fzf) for the matching.
+Inspired by [telescope.nvim](https://github.com/nvim-telescope/telescope.nvim) for the picker and [fzf](https://github.com/junegunn/fzf) for the matching. The Domains panel ports the features of guy-tab-ieri.
 
 ## License
 

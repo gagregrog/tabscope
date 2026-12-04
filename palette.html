@@ -10,11 +10,17 @@
     <main id="picker">
       <div class="left">
         <fieldset class="panel prompt">
-          <legend>Find Tabs</legend>
+          <legend id="promptLegend">Find Tabs</legend>
           <span class="prefix">&gt;</span>
-          <input id="query" autocomplete="off" spellcheck="false" />
+          <input id="query" autocomplete="off" spellcheck="false" aria-labelledby="promptLegend" />
           <span id="count"></span>
-          <button id="settings" type="button" title="Settings (^,)" aria-label="Settings">
+          <button id="mode" class="tool" type="button" title="Domains (^g)" aria-label="Domains" aria-pressed="false">
+            <svg viewBox="0 0 24 24" width="15" height="15" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+              <rect x="3" y="4" width="18" height="6" rx="1.5" />
+              <rect x="3" y="14" width="18" height="6" rx="1.5" />
+            </svg>
+          </button>
+          <button id="settings" class="tool" type="button" title="Settings (^,)" aria-label="Settings">
             <svg viewBox="0 0 24 24" width="15" height="15" aria-hidden="true">
               <path
                 fill="currentColor"
@@ -25,20 +31,19 @@
           </button>
         </fieldset>
         <fieldset class="panel results">
-          <legend>Results</legend>
+          <legend id="resultsLegend">Results</legend>
           <ul id="results"></ul>
         </fieldset>
       </div>
       <fieldset class="panel preview">
         <legend>Preview</legend>
         <div id="preview"></div>
-        <div class="hint">
-          ⏎ open · ^n/^p move · ^d close tab · ^u clear · ^, settings · esc quit
-        </div>
+        <div class="hint"><span id="status"><span id="statusText"></span><button id="undoButton" class="undo-button" type="button" hidden></button><span id="statusEnd"></span></span><span id="keys"></span></div>
       </fieldset>
     </main>
     <script src="settings.js"></script>
     <script src="fuzzy.js"></script>
+    <script src="domains.js"></script>
     <script src="palette.js"></script>
   </body>
 </html>

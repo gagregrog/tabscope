@@ -109,7 +109,7 @@ legend {
 #count {
   color: var(--dim);
 }
-#settings {
+.tool {
   display: flex;
   padding: 2px;
   border: 0;
@@ -118,7 +118,8 @@ legend {
   color: var(--dim);
   cursor: pointer;
 }
-#settings:hover {
+.tool:hover,
+body.domains #mode {
   color: var(--fg);
   background: var(--bg-sel);
 }
@@ -179,6 +180,77 @@ legend {
 .match {
   color: var(--match);
   font-weight: bold;
+}
+
+/* Domains mode */
+#results .host {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+#results .tag {
+  flex: none;
+  width: 8ch;
+  color: var(--accent);
+  font-size: 11px;
+}
+#results .count {
+  flex: none;
+  min-width: 3ch;
+  text-align: right;
+  color: var(--dim);
+  font-variant-numeric: tabular-nums;
+}
+#results li.closed .host,
+#results li.closed .count,
+#preview h2.closed {
+  color: var(--dim);
+  text-decoration: line-through;
+}
+#results .tag.undo,
+#preview .fullurl.undo,
+#status {
+  color: var(--match);
+}
+#preview .fullurl.undo {
+  word-break: normal;
+}
+.undo-button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--match);
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.undo-button:hover {
+  text-decoration: underline;
+}
+#preview .window {
+  margin-top: 14px;
+  color: var(--dim);
+}
+#preview .tabs {
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+}
+#preview .tabs li {
+  display: flex;
+  gap: 8px;
+  white-space: nowrap;
+}
+#preview .tabs .marker {
+  flex: none;
+  width: 3ch;
+  color: var(--accent);
+}
+#preview .tabs .title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .preview {

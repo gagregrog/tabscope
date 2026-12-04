@@ -1,6 +1,6 @@
 {
   "background": {
-    "scripts": ["background.js"]
+    "scripts": ["settings.js", "background.js"]
   },
   "browser_specific_settings": {
     "gecko": {
